@@ -1,0 +1,15 @@
+Laboratory 3: Designing and Querying a PostgreSQL Schema for an Order-Management System. 
+
+Index Usage and Query Performance: 
+
+1. The B-tree index idx_orders_customers_id improves the retrieval of orders belonging to a particular customer by allowing PostgreSQL to search using the customer ID. 
+
+2. The B-tree index idx_orders_status supports filtering orders by their status, such as PENDING
+
+3.The partial B-tree index idx_orders_pending_created_at stores creation dates only for pending orders, reducing the index size and supporting date-based searches on pending orders. 
+
+4. The GIN index idx_products_attributes improve searches on JSONB product attributes using PostgreSQL’s containment operator @>.
+
+5. PostgreSQL sometimes selected sequential scans because the sample tables contained relatively few records, making a full table scan cheaper according to its query planner.
+
+6. Diagnostic execution plans confirmed the use of idx_orders_customer_id and idx_products_attributes, while the partial index definition was verified in the PostgreSQL system catalog.
