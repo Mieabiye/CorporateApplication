@@ -21,6 +21,14 @@ import java.util.UUID
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
+// LABORATORY 4 IMPORTS
+import com.example.customers.application.CustomerService
+import com.example.customers.application.OrderPlacedEventHandler
+import com.example.customers.infrastructure.ExposedCustomerRepository
+import com.example.orders.application.OrderService
+import com.example.orders.infrastructure.ExposedOrderRepository
+import com.example.orders.domain.OrderItem as Lab4OrderItem
+
 fun main() {
     val config = HikariConfig().apply {
         jdbcUrl = "jdbc:postgresql://localhost:5432/corporate_dev"
@@ -101,8 +109,57 @@ fun main() {
         println("Product ID: ${product.id}")
         println("Product Name: ${product.name}")
         println("Product Price: ${product.price}")
+        // LABORATORY 4: MODULAR MONOLITH TEST
+        println("\n===================================")
+        println("LABORATORY 4: MODULAR MONOLITH")
+        println("===================================")
 
-        // CREATE: Create a new order for the customer
+        // Initialize Customers module
+        val lab4CustomerRepository = ExposedCustomerRepository()
+        val customerService = CustomerService(lab4CustomerRepository)
+
+        // Register or retrieve a test customer
+        val lab4Customer = lab4CustomerRepository.findByEmail(
+            "lab4.customer@example.com"
+        ) ?: customerService.registerCustomer(
+            name = "Laboratory 4 Customer",
+            email = "lab4.customer@example.com"
+        )
+
+        println("Lab 4 customer registered/retrieved: ${lab4Customer.name}")
+        println("Lab 4 customer ID: ${lab4Customer.id}")
+
+        // Start listening for order events
+        val eventHandler = OrderPlacedEventHandler()
+        eventHandler.startListening()
+
+        // Initialize Orders module
+        val lab4OrderRepository = ExposedOrderRepository()
+        val orderService = OrderService(lab4OrderRepository)
+
+        // Place an order using the existing Laptop product
+        val lab4Order = orderService.placeOrder(
+            customerId = lab4Customer.id,
+            items = listOf(
+                Lab4OrderItem(
+                    productId = product.id,
+                    quantity = 2,
+                    unitPrice = product.price
+                )
+            )
+        )
+
+        println("Lab 4 order placed successfully!")
+        println("Lab 4 Order ID: ${lab4Order.id}")
+        println("Lab 4 Order Total: ${lab4Order.getTotal()}")
+        println("Lab 4 Order Status: ${lab4Order.status}")
+
+        // Confirm the order
+        val confirmedLab4Order = orderService.confirmOrder(lab4Order.id)
+
+        println("Lab 4 Order confirmed: ${confirmedLab4Order.status}")
+
+        // CREATE: Create a new order for the original customer
         val orderId = UUID.randomUUID()
 
         val order = Order(
@@ -170,7 +227,6 @@ fun main() {
             println("Retrieved Order ID: ${it.id}")
             println("Retrieved Order Status: ${it.status}")
         }
-
         // READ: Retrieve items belonging to the new order
         val retrievedItems = OrderItemRepository.findByOrderId(order.id)
 

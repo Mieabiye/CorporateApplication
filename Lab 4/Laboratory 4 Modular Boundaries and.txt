@@ -1,0 +1,32 @@
+Laboratory 4: Modular Boundaries and Their Enforcement 
+
+1. Introduction: The Corporate Application was structured as a modular monolith with Kotlin. The application is organized into three main packages: Customers, Orders and Shared. This structure separates business responsibilities while allowing the application to run as a single system.
+
+2. Modular Structure: The Customers module is responsible for customer-related operations. It contains three layers:
+
+•	Domain: Defines the Customer entity and CustomerRepository interface.
+•	Application: Contains CustomerService which handles customer registration and retrieval.
+•	Infrastructure: Implements the repository using PostgreSQL and Exposed ORM.
+
+The Orders module manages order-related operations. Its layers include:
+
+•	Domain: Defines Order, OrderItem, OrderStatus and OrderRepository
+•	Application: Contains OrderService which handles order placement, confirmation and cancellation.
+•	Infrastructure: Implements order persistence using Exposed ORM.
+
+The Shared package contains common communication components, including the OrderPlaced domain event and an in-process event bus.
+
+3.Communication Between Modules: The Orders module publishes an OrderPlaced event whenever a new order is successfully saved. The Customers module subscribes to this event through the shared event bus and logs the order information. 
+
+This approach allows the modules to communicate without requiring the Orders module to directly call the Customers module’s application or infrastructure services.
+
+4. Enforcement of Module Boundaries: The project uses the ArchUnit library to verify architectural boundaries through automated tests. 
+
+A test names ModuleBoundaryTest checks that classes in com.example.customers.infrastructure do not depend on classes in com.example.orders.domain.
+
+The test was executed successfully using: \gradlew.bat test. The successful build confirmed the defined dependency rule was satisfied. 
+
+The application currently uses package-based modularization within one Gradle module. Therefore, ArchUnit provides automated architectural verification, while Kotlin’s internal visibility is not being used to enforce boundaries between these packages.
+
+5. Conclusion: The modular monolith provides a clear separation of customer and order responsibilities. Repository interfaces separate business logic from database implementation, while event-based communication reduces direct dependencies between modules. The successful ArchUnit test provides evidence that the defined architectural boundary is respected. The structure also provides a foundation for future development and possible separation into independent Gradle modules. 
+
