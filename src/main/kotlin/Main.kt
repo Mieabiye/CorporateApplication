@@ -1,7 +1,5 @@
 package org.example
 
-import com.zaxxer.hikari.HikariConfig
-import com.zaxxer.hikari.HikariDataSource
 import org.example.database.DatabaseSchema
 import org.example.dao.DaoCustomerRepository
 import org.example.repository.CustomerRepository
@@ -10,12 +8,12 @@ import org.example.repository.OrderRepository
 import org.example.repository.OrderItemRepository
 import org.example.repository.CustomerOrderRepository
 import org.example.repository.TransactionCheck
+import org.example.repository.OptimisticLockException
 import org.example.model.Customer
 import org.example.model.Product
 import org.example.model.Order
 import org.example.model.OrderItem
 import org.example.model.OrderStatus
-import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.util.UUID
 import java.math.BigDecimal
@@ -30,18 +28,10 @@ import com.example.orders.infrastructure.ExposedOrderRepository
 import com.example.orders.domain.OrderItem as Lab4OrderItem
 
 fun main() {
-    val config = HikariConfig().apply {
-        jdbcUrl = "jdbc:postgresql://localhost:5432/corporate_dev"
-        driverClassName = "org.postgresql.Driver"
-        username = "gigaide"
-        password = System.getenv("DB_PASSWORD")
-        maximumPoolSize = 5
-    }
-
-    val dataSource = HikariDataSource(config)
 
     try {
-        Database.connect(dataSource)
+        // LABORATORY 5: Initialize database through DatabaseFactory
+        DatabaseFactory.database
 
         // Create database tables
         DatabaseSchema.createTables()
@@ -63,7 +53,6 @@ fun main() {
 
         // TRANSACTION: Demonstrate atomicity and rollback
         println("\nTRANSACTION AND ROLLBACK TEST")
-
         TransactionCheck.demonstrateRollback()
 
         // CREATE: Find an existing customer or create a new one
@@ -109,6 +98,7 @@ fun main() {
         println("Product ID: ${product.id}")
         println("Product Name: ${product.name}")
         println("Product Price: ${product.price}")
+
         // LABORATORY 4: MODULAR MONOLITH TEST
         println("\n===================================")
         println("LABORATORY 4: MODULAR MONOLITH")
@@ -117,7 +107,6 @@ fun main() {
         // Initialize Customers module
         val lab4CustomerRepository = ExposedCustomerRepository()
         val customerService = CustomerService(lab4CustomerRepository)
-
         // Register or retrieve a test customer
         val lab4Customer = lab4CustomerRepository.findByEmail(
             "lab4.customer@example.com"
@@ -159,7 +148,11 @@ fun main() {
 
         println("Lab 4 Order confirmed: ${confirmedLab4Order.status}")
 
-        // CREATE: Create a new order for the original customer
+        // LABORATORY 5: ATOMIC ORDER CREATION
+        println("\n===================================")
+        println("LABORATORY 5: DATA ACCESS LAYER")
+        println("===================================")
+
         val orderId = UUID.randomUUID()
 
         val order = Order(
@@ -178,44 +171,61 @@ fun main() {
             createdAt = LocalDateTime.now()
         )
 
-        // Save the order
+        // Save order and items atomically
         OrderRepository.create(order)
-        println("Order created successfully!")
+
+        println("Order and order items saved successfully!")
         println("Order ID: ${order.id}")
         println("Order Status: ${order.status}")
 
-        // UPDATE: Change order status from PENDING to CONFIRMED
-        val orderUpdated = OrderRepository.updateStatus(
-            order.id,
-            OrderStatus.CONFIRMED
-        )
+        // LABORATORY 5: OPTIMISTIC LOCKING
+        println("\nOPTIMISTIC LOCKING TEST")
 
-        if (orderUpdated) {
-            println("Order status updated successfully!")
-
-            // READ: Verify the updated status
-            val updatedOrders = OrderRepository.findByCustomerId(
-                customer.id
+        try {
+            // New orders begin with version 0
+            val orderUpdated = OrderRepository.updateStatus(
+                order.id,
+                OrderStatus.CONFIRMED,
+                0
             )
-            val updatedOrder = updatedOrders.find {
-                it.id == order.id
+
+            if (orderUpdated) {
+                println("Order status updated successfully!")
+                println("Order version changed from 0 to 1.")
             }
 
-            println("Updated Order Status: ${updatedOrder?.status}")
+            // Simulate a stale update using the old version
+            try {
+                OrderRepository.updateStatus(
+                    order.id,
+                    OrderStatus.SHIPPED,
+                    0
+                )
+            } catch (e: OptimisticLockException) {
+                println("Optimistic locking conflict detected!")
+                println(e.message)
+            }
+
+        } catch (e: OptimisticLockException) {
+            println("Optimistic locking failed: ${e.message}")
+        }
+
+        // READ: Retrieve the complete order with its items
+        println("\nORDER WITH ITEMS")
+
+        val retrievedOrder = OrderRepository.findWithItems(order.id)
+
+        if (retrievedOrder != null) {
+            println("Order retrieved successfully!")
+            println("Order ID: ${retrievedOrder.id}")
+            println("Order Status: ${retrievedOrder.status}")
+            println("Order Total: ${retrievedOrder.getTotal()}")
+            println("Number of items: ${retrievedOrder.items.size}")
         } else {
-            println("Order status update failed!")
+            println("Order not found!")
         }
-
-        // CREATE: Save order items
-        order.items.forEach { item ->
-            OrderItemRepository.create(item)
-        }
-
-        println("Order items saved successfully!")
-
         // JOIN: Retrieve customer details together with their orders
         println("\nCUSTOMER AND ORDER JOIN RESULTS")
-
         CustomerOrderRepository.findCustomerOrders()
 
         // READ: Retrieve orders belonging to the customer
@@ -227,6 +237,7 @@ fun main() {
             println("Retrieved Order ID: ${it.id}")
             println("Retrieved Order Status: ${it.status}")
         }
+
         // READ: Retrieve items belonging to the new order
         val retrievedItems = OrderItemRepository.findByOrderId(order.id)
 
@@ -237,6 +248,18 @@ fun main() {
             println("Quantity: ${it.quantity}")
             println("Unit Price: ${it.unitPrice}")
             println("Subtotal: ${it.getSubtotal()}")
+        }
+
+        // LABORATORY 5: FIND OLD PENDING ORDERS
+        println("\nPENDING ORDERS OLDER THAN 7 DAYS")
+
+        val oldPendingOrders = OrderRepository.findPendingOlderThan(7)
+
+        println("Number of old pending orders: ${oldPendingOrders.size}")
+
+        oldPendingOrders.forEach {
+            println("Order ID: ${it.id}")
+            println("Created At: ${it.createdAt}")
         }
 
         // UPDATE: Change customer's name
@@ -264,11 +287,9 @@ fun main() {
             email = "temporary.customer@example.com"
         )
 
-        // Create temporary customer
         CustomerRepository.create(temporaryCustomer)
         println("Temporary customer created successfully!")
 
-        // Delete temporary customer
         val deleteSuccessful = CustomerRepository.deleteByEmail(
             "temporary.customer@example.com"
         )
@@ -305,6 +326,7 @@ fun main() {
         println("Database operation failed: ${e.message}")
         e.printStackTrace()
     } finally {
-        dataSource.close()
+        // Close HikariCP connection pool
+        DatabaseFactory.close()
     }
 }

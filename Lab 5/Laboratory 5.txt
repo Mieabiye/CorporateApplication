@@ -1,0 +1,88 @@
+LABORATORY WORK 5
+
+Implementing a Production-Ready Data Access Layer with Exposed and HikariCP
+
+1. Introduction
+
+The objective of this laboratory was to implement a reliable data access layer for a Kotlin-based order-management application using Exposed ORM, PostgreSQL and HikariCP. The work focused on database connection pooling, transaction management, optimistic locking, integration testing and observing connection-pool behaviour under concurrent database operations.
+
+2. DatabaseFactory with HikariCP Configuration
+
+A central "DatabaseFactory" was implemented to manage database connections using HikariCP.
+
+The configuration reads the database URL, username and password from environment variables:
+
+- "DB_URL"
+- "DB_USER"
+- "DB_PASSWORD"
+
+The connection pool was configured with a maximum pool size of 10 connections and a minimum idle connection count of 2. Auto-commit was disabled, and the transaction isolation level was set to "READ_COMMITTED".
+
+The Exposed ORM database connection was established through the configured HikariCP data source. A close function was also implemented to shut down the connection pool when the application terminates.
+
+Deliverable: "DatabaseFactory.kt"
+
+3. OrderRepository Implementation
+
+The "OrderRepository" was implemented using Exposed DSL queries and transaction management.
+
+The repository provides the following operations:
+
+1. Create: Saves an order and all associated order items within a single database transaction. This ensures that the operation is atomic.
+2. Find with items: Retrieves an order and its associated items using an INNER JOIN query.
+3. Find by customer: Retrieves order records belonging to a specified customer.
+4. Update status: Changes an order's status while maintaining its version number.
+5. Find pending orders: Retrieves pending orders older than a specified number of days.
+
+Each repository operation uses an Exposed transaction. The repository also supports an explicitly supplied database instance, allowing integration tests to use a separate test database.
+
+Optimistic locking: An integer "version" column was added to the orders table. Updates check both the order ID and expected version. When the expected version does not match the stored version, an "OptimisticLockException" is raised.
+
+The optimistic-locking behaviour was successfully demonstrated in the application: an update using version 0 succeeded, while a subsequent update using the stale version 0 was rejected.
+
+Deliverable: "OrderRepository.kt", together with the updated "Orders.kt" table definition.
+
+4. Integration Tests
+
+An integration test class, "OrderRepositoryIntegrationTest", was implemented using Kotlin test and JUnit 5.
+
+It contains three test scenarios:
+
+- Successful creation of an order with associated items, followed by retrieval and verification of the total.
+- Transaction rollback when an order references a product that does not exist.
+- Detection of an optimistic-locking conflict when a second update uses an outdated version number.
+
+A separate PostgreSQL database, "corporate_test", was configured for testing. The test setup creates the required tables, clears previous test records and inserts customer and product fixtures.
+
+Testing status: The three test scenarios have been implemented, but execution remains unresolved. The tests currently encounter an "IllegalStateException" during test setup. Consequently, successful automated integration-test execution has not yet been verified.
+
+5. HikariCP Load Testing
+
+A load-testing program, "HikariLoadTest.kt", was implemented using Kotlin coroutines.
+
+The program executes 100 concurrent database queries using Exposed transactions and records the number of successful and failed operations, together with the total execution time.
+
+Logback was configured to enable DEBUG-level logging for HikariCP, making connection-pool configuration, connection creation, pool statistics and shutdown activity visible.
+
+The load test completed successfully with the following results:
+
+Measurement| Result
+Total queries| 100
+Successful queries| 100
+Failed queries| 0
+Execution time| 3,739 ms
+Maximum configured pool size| 10
+
+The logs confirmed successful PostgreSQL connections and showed HikariCP pool statistics, including active connections and waiting threads. One observed pool statistic was "active=2, waiting=62", demonstrating that concurrent requests were waiting for available connections.
+
+The connection pool also shut down successfully after the test.
+
+Deliverables: "HikariLoadTest.kt", "logback.xml" and the load-test execution log or screenshot.
+
+6. Conclusion
+
+This laboratory implemented a structured data access layer using Kotlin, Exposed ORM, PostgreSQL and HikariCP. Database connection management, transactional order operations and optimistic locking were implemented and demonstrated.
+
+The HikariCP load test successfully processed all 100 queries without failures. The integration test scenarios were also implemented, although their automated execution remains unresolved due to a test setup error.
+
+Overall, the laboratory demonstrated the practical application of connection pooling, transaction management and concurrency control in a Kotlin-based database application.

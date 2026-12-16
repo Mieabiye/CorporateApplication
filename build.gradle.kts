@@ -16,6 +16,12 @@ dependencies {
     implementation("org.jetbrains.exposed:exposed-jdbc:1.0.0")
     implementation("org.jetbrains.exposed:exposed-java-time:1.0.0")
 
+    // Kotlin Coroutines
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+
+    // Logging
+    runtimeOnly("ch.qos.logback:logback-classic:1.5.18")
+
     // Ktor REST API
     implementation("io.ktor:ktor-server-core:3.6.2")
     implementation("io.ktor:ktor-server-netty:3.6.2")
@@ -32,9 +38,10 @@ dependencies {
     // HikariCP connection pooling
     implementation("com.zaxxer:HikariCP:6.2.1")
 
-    // Testing
-    testImplementation(kotlin("test"))
+    // Testing with Kotlin and JUnit 5
+    testImplementation(kotlin("test-junit5"))
     testImplementation("com.tngtech.archunit:archunit-junit5:1.4.1")
+    testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.12.2")
 }
 
 kotlin {
@@ -50,6 +57,30 @@ tasks.register<JavaExec>("runApi") {
     mainClass.set("com.exmple.api.ApplicationKt")
 }
 
+// Laboratory 5 HikariCP load test
+tasks.register<JavaExec>("runHikariLoadTest") {
+    group = "application"
+    description = "Runs the HikariCP connection pool load test"
+
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("org.example.HikariLoadTest")
+
+    environment(
+        "DB_URL",
+        System.getenv("DB_URL")
+            ?: "jdbc:postgresql://localhost:5432/corporate_dev"
+    )
+
+    environment("DB_USER", System.getenv("DB_USER") ?: "gigaide")
+
+    environment(
+        "DB_PASSWORD",
+        System.getenv("DB_PASSWORD")
+            ?: error("DB_PASSWORD environment variable is not set")
+    )
+}
+
+// JUnit 5 test configuration
 tasks.test {
     useJUnitPlatform()
 }

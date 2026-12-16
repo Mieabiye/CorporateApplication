@@ -24,5 +24,8 @@ object Orders : Table("orders") {
 
     val createdAt = datetime("created_at")
 
+    // Laboratory 5: Optimistic locking
+    val version = integer("version").default(0)
+
     override val primaryKey = PrimaryKey(id)
 }
