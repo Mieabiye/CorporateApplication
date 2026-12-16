@@ -87,6 +87,27 @@ class ExposedOrderRepository : OrderRepository {
         }
     }
 
+    // Retrieve all orders
+    override fun findAll(): List<Order> {
+        return transaction {
+            Orders
+                .selectAll()
+                .map { row -> mapToOrder(row) }
+        }
+    }
+
+    // Retrieve orders by status
+    override fun findByStatus(status: OrderStatus): List<Order> {
+        return transaction {
+            Orders
+                .selectAll()
+                .where {
+                    Orders.status eq DatabaseOrderStatus.valueOf(status.name)
+                }
+                .map { row -> mapToOrder(row) }
+        }
+    }
+
     private fun mapToOrder(row: ResultRow): Order {
         val orderId = row[Orders.id]
 
@@ -101,7 +122,6 @@ class ExposedOrderRepository : OrderRepository {
                     unitPrice = itemRow[OrderItems.unitPrice]
                 )
             }
-
         return Order(
             id = orderId,
             customerId = row[Orders.customerId],

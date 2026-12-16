@@ -1,0 +1,13 @@
+Laboratory 6: Implementing a REST API for Order Management with Ktor
+
+Reflection: Ktor vs Spring Boot
+
+This laboratory provided practical experience in developing a REST API using Ktor and Kotlin. The application supports order creation, order retrieval, listing orders, filtering by status, and updating order status. It also implements request validation and structured error responses.
+
+Ktor offers a lightweight and flexible approach to API development. Its routing system makes it straightforward to define HTTP endpoints, while its plugin architecture allows developers to add features such as JSON serialization and exception handling when needed. This makes Ktor suitable for applications where developers want greater control over application structure and configuration.
+
+Spring Boot provides a more comprehensive framework with many features available through its ecosystem. It offers established solutions for dependency injection, security, database integration, validation, and application monitoring. This can make it particularly useful for larger enterprise applications, although its configuration and overall structure may be more extensive.
+
+During this laboratory, Ktor was used to implement the order-management endpoints and connect them to the existing PostgreSQL database. The application was tested successfully, including order creation, retrieval, status filtering, and validation of invalid status transitions. The API returned HTTP 400 for invalid order requests and HTTP 409 when an attempt was made to confirm a cancelled order.
+
+In conclusion, Ktor provides a simple and flexible way to build REST APIs with Kotlin, while Spring Boot offers a broader set of integrated enterprise features. The choice between them depends on the complexity, requirements, and architectural needs of a project.

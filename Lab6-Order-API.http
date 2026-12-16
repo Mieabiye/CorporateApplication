@@ -1,0 +1,70 @@
+### 1. Create a new order (Expected: 201 Created)
+POST http://localhost:8080/api/v1/orders
+Content-Type: application/json
+
+{
+  "customerId": "be488ab9-89d2-43cc-858d-1bb478b01a3e",
+  "items": [
+    {
+      "productId": "6733f016-64b7-4d92-9338-e4ce5375f3a1",
+      "quantity": 2,
+      "unitPrice": 1500.00
+    }
+  ]
+}
+
+###
+
+### 2. Retrieve an order (Expected: 200 OK)
+GET http://localhost:8080/api/v1/orders/46a65517-9717-40c2-965d-3cccd3833e71
+
+###
+
+### 3. List all orders (Expected: 200 OK)
+GET http://localhost:8080/api/v1/orders
+
+###
+
+### 4. Filter orders by status (Expected: 200 OK)
+GET http://localhost:8080/api/v1/orders?status=PENDING
+
+###
+
+### 5. Confirm an order (Expected: 200 OK)
+PUT http://localhost:8080/api/v1/orders/46a65517-9717-40c2-965d-3cccd3833e71/status
+Content-Type: application/json
+
+{
+  "status": "CONFIRMED"
+}
+
+###
+
+### 6. Reject an order with empty items (Expected: 400 Bad Request)
+POST http://localhost:8080/api/v1/orders
+Content-Type: application/json
+
+{
+  "customerId": "be488ab9-89d2-43cc-858d-1bb478b01a3e",
+  "items": []
+}
+
+###
+
+### 7. Cancel an order (Expected: 200 OK)
+PUT http://localhost:8080/api/v1/orders/0b92fa8a-8550-4b9c-bfac-d11b06f897fc/status
+Content-Type: application/json
+
+{
+  "status": "CANCELLED"
+}
+
+###
+
+### 8. Reject confirmation of a cancelled order (Expected: 409 Conflict)
+PUT http://localhost:8080/api/v1/orders/0b92fa8a-8550-4b9c-bfac-d11b06f897fc/status
+Content-Type: application/json
+
+{
+  "status": "CONFIRMED"
+}

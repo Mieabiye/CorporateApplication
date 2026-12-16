@@ -27,6 +27,7 @@ dependencies {
     implementation("io.ktor:ktor-server-netty:3.6.2")
     implementation("io.ktor:ktor-server-content-negotiation:3.6.2")
     implementation("io.ktor:ktor-serialization-jackson:3.6.2")
+    implementation("io.ktor:ktor-server-status-pages:3.6.2")
 
     // Jackson support
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.20.1")
@@ -51,10 +52,16 @@ kotlin {
 // Laboratory 4 REST API task
 tasks.register<JavaExec>("runApi") {
     group = "application"
-    description = "Runs the Laboratory 4 REST API"
+    description = "Runs the REST API"
 
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("com.exmple.api.ApplicationKt")
+
+    environment(
+        "DB_PASSWORD",
+        System.getenv("DB_PASSWORD")
+            ?: error("DB_PASSWORD environment variable is not set")
+    )
 }
 
 // Laboratory 5 HikariCP load test

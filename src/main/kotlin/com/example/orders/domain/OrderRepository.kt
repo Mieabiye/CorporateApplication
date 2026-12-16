@@ -9,4 +9,8 @@ interface OrderRepository {
     fun findById(id: UUID): Order?
 
     fun findPendingOrders(): List<Order>
+
+    fun findAll(): List<Order>
+
+    fun findByStatus(status: OrderStatus): List<Order>
 }
