@@ -1,5 +1,15 @@
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath("org.flywaydb:flyway-database-postgresql:13.15.0")
+    }
+}
+
 plugins {
     kotlin("jvm") version "2.4.0"
+    id("org.flywaydb.flyway") version "13.15.0"
 }
 
 group = "org.example"
@@ -36,13 +46,26 @@ dependencies {
     // PostgreSQL JDBC driver
     implementation("org.postgresql:postgresql:42.7.4")
 
-    // HikariCP connection pooling
+    // Flyway
+    implementation("org.flywaydb:flyway-core:13.15.0")
+    implementation("org.flywaydb:flyway-database-postgresql:13.15.0")
+
+    // HikariCP
     implementation("com.zaxxer:HikariCP:6.2.1")
 
-    // Testing with Kotlin and JUnit 5
+    // Testing
     testImplementation(kotlin("test-junit5"))
     testImplementation("com.tngtech.archunit:archunit-junit5:1.4.1")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.12.2")
+}
+
+// Laboratory 7 Flyway configuration
+flyway {
+    url = "jdbc:postgresql://localhost:5432/corporate_flywave_lab7"
+    user = "gigaide"
+    password = System.getenv("DB_PASSWORD") ?: ""
+    locations = arrayOf("filesystem:src/main/resources/db/migration")
+
 }
 
 kotlin {
@@ -57,11 +80,9 @@ tasks.register<JavaExec>("runApi") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("com.exmple.api.ApplicationKt")
 
-    environment(
-        "DB_PASSWORD",
-        System.getenv("DB_PASSWORD")
-            ?: error("DB_PASSWORD environment variable is not set")
-    )
+    System.getenv("DB_PASSWORD")?.let {
+        environment("DB_PASSWORD", it)
+    }
 }
 
 // Laboratory 5 HikariCP load test
@@ -80,14 +101,12 @@ tasks.register<JavaExec>("runHikariLoadTest") {
 
     environment("DB_USER", System.getenv("DB_USER") ?: "gigaide")
 
-    environment(
-        "DB_PASSWORD",
-        System.getenv("DB_PASSWORD")
-            ?: error("DB_PASSWORD environment variable is not set")
-    )
+    System.getenv("DB_PASSWORD")?.let {
+        environment("DB_PASSWORD", it)
+    }
 }
 
-// JUnit 5 test configuration
+// JUnit 5
 tasks.test {
     useJUnitPlatform()
 }

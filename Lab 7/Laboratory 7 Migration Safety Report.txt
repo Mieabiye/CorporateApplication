@@ -1,0 +1,29 @@
+Laboratory 7: Migration Safety Report
+
+Comparing Safe and Naive Database Schema Changes
+
+The migration that adds the "loyalty_points" column to the customers table uses:
+
+ALTER TABLE customers
+ADD COLUMN IF NOT EXISTS loyalty_points 
+INTEGER NOT NULL DEFAULT 0;
+
+The migration also creates an index using:
+
+CREATE INDEX CONCURRENTLY IF NOT EXISTS 
+idx_customers_loyalty
+ON customers(loyalty_points);
+
+This approach improves deployment safety, particularly when working with large tables.
+
+Adding a column with a default value can require a brief exclusive table lock. In modern PostgreSQL versions, adding a column with a constant default is generally optimized to avoid rewriting every existing row. However, the required lock can still delay other database operations if transactions are active.
+
+Creating an index with "CREATE INDEX CONCURRENTLY" is safer for a production database because it allows normal inserts, updates and deletes to continue while the index is being built. The operation takes longer and has additional restrictions, including the requirement to run outside a transaction.
+
+A naive approach that creates an index using ordinary "CREATE INDEX" can block writes while the index is being built. This may cause disruption when the table contains many records and the application is actively being used.
+
+The migration also uses "IF NOT EXISTS" to make the column and index creation tolerant of objects that already exist. This was useful during testing, although it does not replace proper schema verification.
+
+Conclusion
+
+The Flyway migration demonstrates a safer approach to evolving a database schema. Using versioned migrations, a default value, and concurrent index creation helps reduce deployment risks and maintain database availability. Testing the migrations against both an existing test database and a fresh database also confirmed that the migration process can be reproduced reliably.
