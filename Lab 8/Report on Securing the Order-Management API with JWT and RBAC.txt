@@ -1,0 +1,118 @@
+LABORATORY 8: SECURING THE ORDER-MANAGEMENT API WITH JWT AND RBAC
+
+1. INTRODUCTION
+
+The objective of this laboratory was to secure the existing Kotlin-based Order-Management REST API using JSON Web Token (JWT) authentication, Role-Based Access Control (RBAC), BCrypt password hashing, and audit logging.
+
+The implementation was developed using Kotlin, Ktor, PostgreSQL, Exposed ORM, Flyway, and the Java JWT library.
+
+2. DATABASE IMPLEMENTATION
+
+A users table was created through Flyway migration V8__create_users.sql.
+
+The table contains:
+- id: Unique user identifier.
+- username: Unique login name.
+- password_hash: BCrypt-hashed password.
+- role: User authorization role.
+
+Two accounts were seeded:
+- admin: ADMIN role.
+- clerk: CLERK role.
+
+Passwords were hashed using BCrypt with a work factor of 12. Plain-text passwords are not stored in the database.
+
+A second migration, V9__create_audit_log.sql, created the audit_log table to record successful order-status changes.
+
+3. JWT AUTHENTICATION
+
+A login endpoint was implemented:
+
+POST /api/v1/auth/login
+
+The endpoint verifies usernames and passwords against the stored user records.
+
+When authentication succeeds, the API issues a signed JWT containing:
+- User ID.
+- Username.
+- Role.
+- Issued-at timestamp.
+- Expiration timestamp.
+
+Tokens expire after one hour.
+
+The JWT authentication configuration validates the token signature, issuer, audience, and expiration.
+
+All /api/v1/orders endpoints require valid authentication.
+
+4. ROLE-BASED ACCESS CONTROL
+
+Two authorization roles were implemented.
+
+ADMIN:
+- Can create orders.
+- Can view orders.
+- Can update order status.
+- Can cancel orders.
+
+CLERK:
+- Can create orders.
+- Can view orders.
+- Cannot cancel orders.
+
+When a CLERK attempts to cancel an order, the API returns HTTP 403 Forbidden.
+
+The current API does not include an order-deletion endpoint; therefore, deletion permissions were not tested.
+
+5. AUDIT LOGGING
+
+An audit logging mechanism was implemented using AuditLogRepository.
+
+Whenever an authenticated user successfully changes an order's status, the system records:
+- User ID.
+- Action performed.
+- Order ID.
+- Timestamp.
+
+The successful ADMIN cancellation was verified in PostgreSQL.
+
+The recorded action was ORDER_CANCELLED, associated with the authenticated ADMIN user and the relevant order.
+
+6. SECURITY TESTING AND RESULTS
+
+The following tests were performed:
+
+1. Unauthenticated request to protected orders endpoint: HTTP 401 Unauthorized.
+2. ADMIN login and JWT issuance: Successful.
+3. CLERK login and JWT issuance: Successful.
+4. ADMIN order creation: Successful.
+5. CLERK order viewing: HTTP 200 OK.
+6. CLERK cancellation attempt: HTTP 403 Forbidden.
+7. ADMIN cancellation: HTTP 200 OK.
+8. Invalid JWT request: HTTP 401 Unauthorized.
+9. Audit log verification: Successful.
+
+All implemented security scenarios were tested using PowerShell HTTP requests and PostgreSQL queries.
+
+7. TOOLS AND TECHNOLOGIES
+
+- Kotlin
+- Ktor 3.6.2
+- PostgreSQL 18.7
+- Exposed ORM
+- Flyway 13.15.0
+- JWT authentication
+- BCrypt password hashing
+- HikariCP
+- GIGA IDE
+- PowerShell
+
+8. CONCLUSION
+
+The laboratory successfully introduced JWT-based authentication and role-based authorization to the Order-Management API.
+
+The implementation protects the order endpoints against unauthenticated access, restricts sensitive operations according to user roles, and records successful order-status changes for accountability.
+
+The security tests confirmed that ADMIN and CLERK users receive different permissions and that invalid authentication tokens are rejected.
+
+The laboratory demonstrated practical implementation of authentication, authorization, password security, database migrations, and audit logging in a Kotlin backend application.

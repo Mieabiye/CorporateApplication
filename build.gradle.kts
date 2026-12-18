@@ -39,6 +39,13 @@ dependencies {
     implementation("io.ktor:ktor-serialization-jackson:3.6.2")
     implementation("io.ktor:ktor-server-status-pages:3.6.2")
 
+    // Laboratory 8: Authentication and JWT
+    implementation("io.ktor:ktor-server-auth:3.6.2")
+    implementation("io.ktor:ktor-server-auth-jwt:3.6.2")
+
+    // BCrypt password hashing
+    implementation("org.mindrot:jbcrypt:0.4")
+
     // Jackson support
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.20.1")
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.20.1")
@@ -65,7 +72,6 @@ flyway {
     user = "gigaide"
     password = System.getenv("DB_PASSWORD") ?: ""
     locations = arrayOf("filesystem:src/main/resources/db/migration")
-
 }
 
 kotlin {
@@ -104,6 +110,11 @@ tasks.register<JavaExec>("runHikariLoadTest") {
     System.getenv("DB_PASSWORD")?.let {
         environment("DB_PASSWORD", it)
     }
+
+    System.getenv("JWT_SECRET")?.let {
+        environment("JWT_SECRET", it)
+    }
+
 }
 
 // JUnit 5

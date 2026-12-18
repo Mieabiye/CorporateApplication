@@ -4,7 +4,6 @@ import com.example.customers.application.CustomerService
 import com.example.customers.infrastructure.ExposedCustomerRepository
 import com.example.orders.application.CreateOrderRequest
 import com.example.orders.application.ErrorResponse
-import com.example.orders.application.OrderResponse
 import com.example.orders.application.OrderService
 import com.example.orders.application.UpdateOrderStatusRequest
 import com.example.orders.application.toResponse
@@ -19,6 +18,7 @@ import com.zaxxer.hikari.HikariDataSource
 import io.ktor.http.*
 import io.ktor.serialization.jackson.*
 import io.ktor.server.application.*
+import io.ktor.server.auth.authenticate
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.*
@@ -27,8 +27,11 @@ import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import org.example.database.DatabaseSchema
+import io.ktor.server.auth.principal
+import io.ktor.server.auth.jwt.JWTPrincipal
 import org.jetbrains.exposed.v1.jdbc.Database
+import org.example.security.configureJwtAuthentication
+import org.example.repository.AuditLogRepository
 import java.math.BigDecimal
 import java.util.UUID
 
@@ -50,7 +53,7 @@ data class PlaceOrderItemRequest(
 
 fun main() {
     val config = HikariConfig().apply {
-        jdbcUrl = "jdbc:postgresql://localhost:5432/corporate_dev"
+        jdbcUrl = "jdbc:postgresql://localhost:5432/corporate_flywave_lab7"
         username = "gigaide"
         password = System.getenv("DB_PASSWORD")
         maximumPoolSize = 5
@@ -60,7 +63,6 @@ fun main() {
     val dataSource = HikariDataSource(config)
 
     Database.connect(dataSource)
-    DatabaseSchema.createTables()
 
     println("REST API database connection successful!")
 
@@ -70,6 +72,9 @@ fun main() {
 }
 
 fun Application.configureApi() {
+
+    configureJwtAuthentication()
+    configureAuthRoutes()
 
     install(ContentNegotiation) {
         jackson {
@@ -105,6 +110,7 @@ fun Application.configureApi() {
 
     val orderRepository = ExposedOrderRepository()
     val orderService = OrderService(orderRepository)
+    val auditLogRepository = AuditLogRepository ()
 
     routing {
 
@@ -199,182 +205,225 @@ fun Application.configureApi() {
             }
         }
 
-        // LABORATORY 6: Create an order
-        post("/api/v1/orders") {
+        // LABORATORY 8: Protect all Laboratory 6 order endpoints
+        authenticate("auth-jwt") {
 
-            val request = call.receive<CreateOrderRequest>()
+            route("/api/v1/orders") {
 
-            val validationErrors = validateCreateOrder(request)
+                // Create an order
+                post {
+                    val request = call.receive<CreateOrderRequest>()
 
-            if (validationErrors.isNotEmpty()) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse(
-                        error = "Order validation failed",
-                        details = validationErrors
-                    )
-                )
-                return@post
-            }
+                    val validationErrors = validateCreateOrder(request)
 
-            val customerId = UUID.fromString(request.customerId)
-
-            val items = request.items.map { item ->
-                OrderItem(
-                    productId = UUID.fromString(item.productId),
-                    quantity = item.quantity,
-                    unitPrice = item.unitPrice
-                )
-            }
-
-            val order = orderService.placeOrder(
-                customerId = customerId,
-                items = items
-            )
-
-            call.respond(
-                HttpStatusCode.Created,
-                order.toResponse()
-            )
-        }
-
-        // LABORATORY 6: Retrieve an order by ID
-        get("/api/v1/orders/{id}") {
-
-            val id = try {
-                UUID.fromString(call.parameters["id"])
-            } catch (e: IllegalArgumentException) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse(
-                        error = "A valid order UUID is required"
-                    )
-                )
-                return@get
-            }
-
-            val order = orderRepository.findById(id)
-            if (order == null) {
-                call.respond(
-                    HttpStatusCode.NotFound,
-                    ErrorResponse(error = "Order not found")
-                )
-            } else {
-                call.respond(
-                    HttpStatusCode.OK,
-                    order.toResponse()
-                )
-            }
-        }
-
-        // LABORATORY 6: Retrieve all orders or filter by status
-        get("/api/v1/orders") {
-
-            val statusParameter = call.request.queryParameters["status"]
-
-            val orders = if (statusParameter.isNullOrBlank()) {
-                orderRepository.findAll()
-            } else {
-                val status = try {
-                    OrderStatus.valueOf(statusParameter.uppercase())
-                } catch (e: IllegalArgumentException) {
-                    call.respond(
-                        HttpStatusCode.BadRequest,
-                        ErrorResponse(
-                            error = "Invalid order status",
-                            details = listOf(
-                                "Allowed values: PENDING, CONFIRMED, SHIPPED, CANCELLED"
-                            )
-                        )
-                    )
-                    return@get
-                }
-
-                orderRepository.findByStatus(status)
-            }
-
-            call.respond(
-                HttpStatusCode.OK,
-                orders.map { it.toResponse() }
-            )
-        }
-
-        // LABORATORY 6: Update order status
-        put("/api/v1/orders/{id}/status") {
-
-            val id = try {
-                UUID.fromString(call.parameters["id"])
-            } catch (e: IllegalArgumentException) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse(
-                        error = "A valid order UUID is required"
-                    )
-                )
-                return@put
-            }
-
-            val request = call.receive<UpdateOrderStatusRequest>()
-
-            val requestedStatus = try {
-                OrderStatus.valueOf(request.status.uppercase())
-            } catch (e: IllegalArgumentException) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse(
-                        error = "Invalid order status",
-                        details = listOf(
-                            "Allowed values: CONFIRMED, CANCELLED"
-                        )
-                    )
-                )
-                return@put
-            }
-
-            val existingOrder = orderRepository.findById(id)
-
-            if (existingOrder == null) {
-                call.respond(
-                    HttpStatusCode.NotFound,
-                    ErrorResponse(error = "Order not found")
-                )
-                return@put
-            }
-
-            try {
-                val updatedOrder = when (requestedStatus) {
-                    OrderStatus.CONFIRMED ->
-                        orderService.confirmOrder(id)
-
-                    OrderStatus.CANCELLED ->
-                        orderService.cancelOrder(id)
-
-                    else -> {
+                    if (validationErrors.isNotEmpty()) {
                         call.respond(
                             HttpStatusCode.BadRequest,
                             ErrorResponse(
-                                error = "Unsupported status transition",
+                                error = "Order validation failed",
+                                details = validationErrors
+                            )
+                        )
+                        return@post
+                    }
+
+                    val customerId = UUID.fromString(request.customerId)
+
+                    val items = request.items.map { item ->
+                        OrderItem(
+                            productId = UUID.fromString(item.productId),
+                            quantity = item.quantity,
+                            unitPrice = item.unitPrice
+                        )
+                    }
+
+                    val order = orderService.placeOrder(
+                        customerId = customerId,
+                        items = items
+                    )
+
+                    call.respond(
+                        HttpStatusCode.Created,
+                        order.toResponse()
+                    )
+                }
+
+                // Retrieve an order by ID
+                get("/{id}") {
+                    val id = try {
+                        UUID.fromString(call.parameters["id"])
+                    } catch (e: IllegalArgumentException) {
+                        call.respond(
+                            HttpStatusCode.BadRequest,
+                            ErrorResponse(
+                                error = "A valid order UUID is required"
+                            )
+                        )
+                        return@get
+                    }
+
+                    val order = orderRepository.findById(id)
+
+                    if (order == null) {
+                        call.respond(
+                            HttpStatusCode.NotFound,
+                            ErrorResponse(error = "Order not found")
+                        )
+                    } else {
+                        call.respond(
+                            HttpStatusCode.OK,
+                            order.toResponse()
+                        )
+                    }
+                }
+
+                // Retrieve all orders or filter by status
+                get {
+
+                    val statusParameter =
+                        call.request.queryParameters["status"]
+
+                    val orders = if (statusParameter.isNullOrBlank()) {
+                        orderRepository.findAll()
+                    } else {
+                        val status = try {
+                            OrderStatus.valueOf(statusParameter.uppercase())
+                        } catch (e: IllegalArgumentException) {
+                            call.respond(
+                                HttpStatusCode.BadRequest,
+                                ErrorResponse(
+                                    error = "Invalid order status",
+                                    details = listOf(
+                                        "Allowed values: PENDING, CONFIRMED, SHIPPED, CANCELLED"
+                                    )
+                                )
+                            )
+                            return@get
+                        }
+
+                        orderRepository.findByStatus(status)
+                    }
+
+                    call.respond(
+                        HttpStatusCode.OK,
+                        orders.map { it.toResponse() }
+                    )
+                }
+
+                // Update order status
+                put("/{id}/status") {
+
+                    val id = try {
+                        UUID.fromString(call.parameters["id"])
+                    } catch (e: IllegalArgumentException) {
+                        call.respond(
+                            HttpStatusCode.BadRequest,
+                            ErrorResponse(
+                                error = "A valid order UUID is required"
+                            )
+                        )
+                        return@put
+                    }
+
+                    val request = call.receive<UpdateOrderStatusRequest>()
+
+                    val requestedStatus = try {
+                        OrderStatus.valueOf(request.status.uppercase())
+                    } catch (e: IllegalArgumentException) {
+                        call.respond(
+                            HttpStatusCode.BadRequest,
+                            ErrorResponse(
+                                error = "Invalid order status",
                                 details = listOf(
-                                    "Only CONFIRMED and CANCELLED can be requested through this endpoint"
+                                    "Allowed values: CONFIRMED, CANCELLED"
                                 )
                             )
                         )
                         return@put
                     }
-                }
 
-                call.respond(
-                    HttpStatusCode.OK,
-                    updatedOrder.toResponse()
-                )
-            } catch (e: IllegalArgumentException) {
-                call.respond(
-                    HttpStatusCode.Conflict,
-                    ErrorResponse(
-                        error = "Invalid order state transition",
-                        details = listOfNotNull(e.message)
-                    )
-                )
+// LABORATORY 8: Role-Based Access Control
+                    val principal = call.principal<JWTPrincipal>()
+                    val userRole = principal
+                        ?.payload
+                        ?.getClaim("role")
+                        ?.asString()
+
+                    if (userRole == "CLERK" && requestedStatus == OrderStatus.CANCELLED) {
+                        call.respond(
+                            HttpStatusCode.Forbidden,
+                            ErrorResponse(
+                                error = "Access denied",
+                                details = listOf(
+                                    "CLERK users are not permitted to cancel orders"
+                                )
+                            )
+                        )
+                        return@put
+                    }
+
+                    val existingOrder = orderRepository.findById(id)
+
+                    if (existingOrder == null) {
+                        call.respond(
+                            HttpStatusCode.NotFound,
+                            ErrorResponse(error = "Order not found")
+                        )
+                        return@put
+                    }
+                    try {
+                        val updatedOrder = when (requestedStatus) {
+                            OrderStatus.CONFIRMED ->
+                                orderService.confirmOrder(id)
+
+                            OrderStatus.CANCELLED ->
+                                orderService.cancelOrder(id)
+
+                            else -> {
+                                call.respond(
+                                    HttpStatusCode.BadRequest,
+                                    ErrorResponse(
+                                        error = "Unsupported status transition",
+                                        details = listOf(
+                                            "Only CONFIRMED and CANCELLED can be requested through this endpoint"
+                                        )
+                                    )
+                                )
+                                return@put
+                            }
+                        }
+
+                        // LABORATORY 8: Record the successful status change
+                        val authenticatedUserId = UUID.fromString(
+                            principal?.payload?.getClaim("userId")?.asString()
+                                ?: throw IllegalStateException("Authenticated user ID is missing")
+                        )
+
+                        auditLogRepository.recordAction(
+                            userId = authenticatedUserId,
+                            action = when (requestedStatus) {
+                                OrderStatus.CONFIRMED -> "ORDER_CONFIRMED"
+                                OrderStatus.CANCELLED -> "ORDER_CANCELLED"
+                                else -> "ORDER_STATUS_UPDATED"
+                            },
+                            orderId = id
+                        )
+
+                        call.respond(
+                            HttpStatusCode.OK,
+                            updatedOrder.toResponse()
+                        )
+
+                    } catch (e: IllegalArgumentException) {
+                        call.respond(
+                            HttpStatusCode.Conflict,
+                            ErrorResponse(
+                                error = "Invalid order state transition",
+                                details = listOfNotNull(e.message)
+                            )
+                        )
+                    }
+                }
             }
         }
     }

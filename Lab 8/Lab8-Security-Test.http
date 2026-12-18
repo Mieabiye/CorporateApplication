@@ -1,0 +1,78 @@
+@baseUrl = http://127.0.0.1:8080
+@customerId = c2f74711-3217-4020-9990-93e5ab9a81df
+@productId = 4a4e68f3-a70b-41c9-9bce-8f0df2f73f5b
+
+### 1. Unauthenticated request - expect 401 Unauthorized
+GET {{baseUrl}}/api/v1/orders
+
+### 2. ADMIN login - obtain JWT
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "AdminLab8!2026"
+}
+
+> {%
+    client.global.set("adminToken", response.body.token);
+%}
+
+### 3. ADMIN creates an order - expect 201 Created
+POST {{baseUrl}}/api/v1/orders
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "customerId": "{{customerId}}",
+  "items": [
+    {
+      "productId": "{{productId}}",
+      "quantity": 1,
+      "unitPrice": 100.00
+    }
+  ]
+}
+
+> {%
+    client.global.set("orderId", response.body.id);
+%}
+
+### 4. CLERK login - obtain JWT
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "clerk",
+  "password": "ClerkLab8!2026"
+}
+
+> {%
+    client.global.set("clerkToken", response.body.token);
+%}
+
+### 5. CLERK views orders - expect 200 OK
+GET {{baseUrl}}/api/v1/orders
+Authorization: Bearer {{clerkToken}}
+
+### 6. CLERK attempts to cancel order - expect 403 Forbidden
+PUT {{baseUrl}}/api/v1/orders/{{orderId}}/status
+Authorization: Bearer {{clerkToken}}
+Content-Type: application/json
+
+{
+  "status": "CANCELLED"
+}
+
+### 7. ADMIN cancels the same order - expect 200 OK
+PUT {{baseUrl}}/api/v1/orders/{{orderId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "CANCELLED"
+}
+
+### 8. Invalid JWT - expect 401 Unauthorized
+GET {{baseUrl}}/api/v1/orders
+Authorization: Bearer invalid.token.value
