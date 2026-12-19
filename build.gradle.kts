@@ -60,9 +60,19 @@ dependencies {
     // HikariCP
     implementation("com.zaxxer:HikariCP:6.2.1")
 
-    // Testing
+    // Existing testing dependencies
     testImplementation(kotlin("test-junit5"))
     testImplementation("com.tngtech.archunit:archunit-junit5:1.4.1")
+
+    // Laboratory 9: Ktor API testing
+    testImplementation("io.ktor:ktor-server-test-host:3.6.2")
+
+    // Laboratory 9: Testcontainers
+    testImplementation("org.testcontainers:junit-jupiter:1.21.4")
+    testImplementation("org.testcontainers:postgresql:1.21.4")
+
+    // JUnit 5
+    testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.12.2")
 }
 
@@ -114,7 +124,6 @@ tasks.register<JavaExec>("runHikariLoadTest") {
     System.getenv("JWT_SECRET")?.let {
         environment("JWT_SECRET", it)
     }
-
 }
 
 // JUnit 5

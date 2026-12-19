@@ -9,7 +9,8 @@ data class Order(
     val customerId: UUID,
     val items: List<OrderItem>,
     var status: OrderStatus = OrderStatus.PENDING,
-    val createdAt: LocalDateTime = LocalDateTime.now()
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+    var version: Int = 0
 ) {
     init {
         require(items.isNotEmpty()) {

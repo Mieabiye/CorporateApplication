@@ -1,0 +1,105 @@
+﻿LABORATORY 9: WRITING UNIT AND INTEGRATION TESTS FOR THE ORDER MODULE
+
+Project: CorporateApplication
+Language: Kotlin
+Database: PostgreSQL 14.8 (Testcontainers)
+Testing Framework: JUnit 5
+ORM: JetBrains Exposed
+
+1. OBJECTIVE
+
+The objective of this laboratory was to develop a comprehensive testing suite for the order-management module, covering domain logic, database persistence, transaction handling, and HTTP API behaviour.
+
+2. UNIT TESTS
+
+Test classes:
+- InMemoryOrderRepository.kt
+- OrderServiceTest.kt
+
+Seven unit test methods were implemented:
+
+1. placeOrderCreatesAndSavesValidOrder
+2. confirmOrderChangesPendingToConfirmed
+3. cancelOrderRejectsShippedOrders
+4. placeOrderRejectsEmptyItemList
+5. confirmOrderRejectsUnknownOrder
+6. cancelOrderChangesPendingToCancelled
+7. placeOrderCalculatesCorrectTotal
+
+Result: 7 tests passed.
+
+3. DATABASE INTEGRATION TESTS
+
+Test classes:
+- DatabaseTest.kt
+- ExposedOrderRepositoryIntegrationTest.kt
+
+PostgreSQL 14.8 was started using Testcontainers. Flyway migrations were executed against the container database.
+
+Five integration test methods were implemented:
+
+1. saveOrderInsertsOrderAndItems
+2. findByIdReturnsOrderWithItems
+3. failedItemInsertRollsBackOrder
+4. staleOrderUpdateThrowsOptimisticLockException
+5. findPendingOrdersReturnsOnlyPendingOrders
+
+Result: 5 tests passed.
+
+4. API TESTS
+
+Test class:
+- OrderApiTest.kt
+
+Ktor testApplication and JWT authentication were used.
+
+Two API scenarios were tested:
+
+1. A valid authenticated order request returns HTTP 201 Created.
+2. An invalid request with an empty item list returns HTTP 400 Bad Request.
+
+Result: 2 tests passed.
+
+5. TEST EXECUTION RESULTS
+
+All three Laboratory 9 test classes were executed together using Gradle.
+
+Unit tests: 7 passed.
+Integration tests: 5 passed.
+API tests: 2 passed.
+
+TOTAL TESTS: 14
+PASSED: 14
+FAILED: 0
+SKIPPED: 0
+
+Final Gradle result: BUILD SUCCESSFUL.
+
+The consolidated HTML test report is available at:
+
+build/reports/tests/test/index.html
+
+6. TESTING TECHNOLOGIES
+
+- Kotlin
+- JUnit 5
+- kotlin-test
+- Testcontainers
+- PostgreSQL
+- JetBrains Exposed
+- Flyway
+- Ktor testApplication
+- JWT authentication
+- Docker Desktop
+
+7. NOTE ON THE EXISTING PROJECT TEST SUITE
+
+The older Laboratory 5 test class, org.example.repository.OrderRepositoryIntegrationTest, has a separate local PostgreSQL test-database configuration and previously encountered database authentication failures.
+
+The 14 Laboratory 9 tests were executed together successfully using the targeted Gradle test command. The Laboratory 5 issue is separate from these results.
+
+8. CONCLUSION
+
+The Laboratory 9 implementation and testing activities were completed. Unit tests verified order-domain behaviour, integration tests verified database persistence and optimistic locking, and API tests verified authenticated requests and validation failures.
+
+All 14 Laboratory 9 tests passed in one combined Gradle execution.

@@ -4,6 +4,7 @@ import com.example.orders.domain.Order
 import com.example.orders.domain.OrderItem
 import com.example.orders.domain.OrderRepository
 import com.example.orders.domain.OrderStatus
+import com.example.orders.domain.OptimisticLockException
 import org.example.database.Orders
 import org.example.database.OrderItems
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -12,6 +13,7 @@ import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
+import org.jetbrains.exposed.v1.core.and
 import org.example.model.OrderStatus as DatabaseOrderStatus
 import java.util.UUID
 
@@ -25,24 +27,47 @@ class ExposedOrderRepository : OrderRepository {
                 .where { Orders.id eq order.id }
                 .singleOrNull()
 
-            // INSERT the parent order if it does not exist
             if (existingOrder == null) {
+
                 Orders.insert {
                     it[Orders.id] = order.id
                     it[Orders.customerId] = order.customerId
                     it[Orders.status] =
                         DatabaseOrderStatus.valueOf(order.status.name)
                     it[Orders.createdAt] = order.createdAt
+                    it[Orders.version] = 0
                 }
+
+                order.version = 0
+
             } else {
-                // UPDATE the existing order status
-                Orders.update({ Orders.id eq order.id }) {
+
+                val currentVersion = existingOrder[Orders.version]
+
+                if (currentVersion != order.version) {
+                    throw OptimisticLockException(
+                        "Order ${order.id} was modified by another transaction"
+                    )
+                }
+
+                val updatedRows = Orders.update({
+                    (Orders.id eq order.id) and
+                            (Orders.version eq order.version)
+                }) {
                     it[Orders.status] =
                         DatabaseOrderStatus.valueOf(order.status.name)
+                    it[Orders.version] = order.version + 1
                 }
+
+                if (updatedRows == 0) {
+                    throw OptimisticLockException(
+                        "Order ${order.id} was modified by another transaction"
+                    )
+                }
+
+                order.version += 1
             }
 
-            // INSERT order items after the parent order exists
             order.items.forEach { item ->
 
                 val existingItem = OrderItems
@@ -87,7 +112,6 @@ class ExposedOrderRepository : OrderRepository {
         }
     }
 
-    // Retrieve all orders
     override fun findAll(): List<Order> {
         return transaction {
             Orders
@@ -95,8 +119,6 @@ class ExposedOrderRepository : OrderRepository {
                 .map { row -> mapToOrder(row) }
         }
     }
-
-    // Retrieve orders by status
     override fun findByStatus(status: OrderStatus): List<Order> {
         return transaction {
             Orders
@@ -122,12 +144,14 @@ class ExposedOrderRepository : OrderRepository {
                     unitPrice = itemRow[OrderItems.unitPrice]
                 )
             }
+
         return Order(
             id = orderId,
             customerId = row[Orders.customerId],
             items = items,
             status = OrderStatus.valueOf(row[Orders.status].name),
-            createdAt = row[Orders.createdAt]
+            createdAt = row[Orders.createdAt],
+            version = row[Orders.version]
         )
     }
 }
