@@ -29,11 +29,27 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.auth.principal
 import io.ktor.server.auth.jwt.JWTPrincipal
+import io.ktor.server.plugins.callid.CallId
+import io.ktor.server.plugins.calllogging.CallLogging
+import io.ktor.server.plugins.callid.callIdMdc
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
+import io.micrometer.prometheusmetrics.PrometheusConfig
+import io.ktor.server.metrics.micrometer.MicrometerMetrics
+import org.slf4j.event.Level
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.example.security.configureJwtAuthentication
 import org.example.repository.AuditLogRepository
+import org.flywaydb.core.Flyway
+import org.flywaydb.database.postgresql.PostgreSQLConfigurationExtension
 import java.math.BigDecimal
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private lateinit var appDataSource: HikariDataSource
+
+private val prometheusRegistry =
+    PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
 
 data class RegisterCustomerRequest(
     val name: String,
@@ -52,26 +68,98 @@ data class PlaceOrderItemRequest(
 )
 
 fun main() {
+    val dbUrl = System.getenv("DB_URL")
+        ?: "jdbc:postgresql://localhost:5432/corporate_flywave_lab7"
+
+    val dbUser = System.getenv("DB_USER") ?: "gigaide"
+
+    val dbPassword = System.getenv("DB_PASSWORD")
+        ?: error("DB_PASSWORD environment variable is not configured")
+
+    // Create the database connection pool first.
     val config = HikariConfig().apply {
-        jdbcUrl = "jdbc:postgresql://localhost:5432/corporate_flywave_lab7"
-        username = "gigaide"
-        password = System.getenv("DB_PASSWORD")
+        jdbcUrl = dbUrl
+        username = dbUser
+        password = dbPassword
         maximumPoolSize = 5
         driverClassName = "org.postgresql.Driver"
     }
 
     val dataSource = HikariDataSource(config)
+    appDataSource = dataSource
 
+    // Give Flyway the existing Hikari connection pool.
+    val flywayConfiguration = Flyway.configure()
+
+    flywayConfiguration
+        .getConfigurationExtension(
+            PostgreSQLConfigurationExtension::class.java
+        )
+        .setTransactionalLock(false)
+
+    flywayConfiguration
+        .dataSource(dataSource)
+        .locations("classpath:db/migration")
+        .load()
+        .migrate()
+
+    println("Flyway database migrations completed successfully!")
+
+    // Connect Exposed using the same connection pool.
     Database.connect(dataSource)
 
     println("REST API database connection successful!")
 
-    embeddedServer(Netty, port = 8080, host = "0.0.0.0") {
+    // Configure Ktor graceful shutdown.
+    val server = embeddedServer(
+        Netty,
+        configure = {
+            connectors.add(
+                EngineConnectorBuilder().apply {
+                    host = "0.0.0.0"
+                    port = 8080
+                }
+            )
+
+            shutdownGracePeriod = 7000
+            shutdownTimeout = 15000
+        }
+    ) {
         configureApi()
-    }.start(wait = true)
+    }
+
+    try {
+        server.start(wait = true)
+    } finally {
+        dataSource.close()
+        println("HikariCP connection pool closed.")
+    }
 }
 
 fun Application.configureApi() {
+
+    install(CallId) {
+        retrieveFromHeader("X-Request-ID")
+        generate { UUID.randomUUID().toString() }
+        verify { it.isNotBlank() }
+        replyToHeader("X-Request-ID")
+    }
+
+    install(CallLogging) {
+        level = Level.INFO
+        callIdMdc("requestId")
+        mdc("userId") { call ->
+            call.principal<JWTPrincipal>()
+                ?.payload
+                ?.getClaim("userId")
+                ?.asString()
+        }
+    }
+
+    install(MicrometerMetrics) {
+        registry = prometheusRegistry
+        metricName = "http.server.requests"
+    }
 
     configureJwtAuthentication()
     configureAuthRoutes()
@@ -95,7 +183,12 @@ fun Application.configureApi() {
             )
         }
 
-        exception<Throwable> { call, _ ->
+        exception<Throwable> { call, cause ->
+            call.application.log.error(
+                "Unhandled request error: ${call.request.uri}",
+                cause
+            )
+
             call.respond(
                 HttpStatusCode.InternalServerError,
                 ErrorResponse(
@@ -110,27 +203,73 @@ fun Application.configureApi() {
 
     val orderRepository = ExposedOrderRepository()
     val orderService = OrderService(orderRepository)
-    val auditLogRepository = AuditLogRepository ()
+    val auditLogRepository = AuditLogRepository()
 
     routing {
 
-        // Existing Laboratory 4 endpoint
+        get("/metrics") {
+            call.respondText(prometheusRegistry.scrape())
+        }
+
+        get("/health") {
+            try {
+                appDataSource.connection.use { connection ->
+                    connection.prepareStatement("SELECT 1").use { statement ->
+                        statement.executeQuery().use { result ->
+                            if (result.next() && result.getInt(1) == 1) {
+                                call.respond(
+                                    HttpStatusCode.OK,
+                                    mapOf("status" to "UP")
+                                )
+                            } else {
+                                call.respond(
+                                    HttpStatusCode.ServiceUnavailable,
+                                    mapOf("status" to "DOWN")
+                                )
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                call.respond(
+                    HttpStatusCode.ServiceUnavailable,
+                    mapOf("status" to "DOWN")
+                )
+            }
+        }
+
+        // Laboratory 10: Long-running request for graceful shutdown testing.
+        get("/test/long-running") {
+
+            withContext(Dispatchers.IO) {
+                appDataSource.connection.use { connection ->
+                    connection.prepareStatement("SELECT pg_sleep(5)").use { statement ->
+                        statement.execute()
+                    }
+                }
+            }
+
+            call.respond(
+                HttpStatusCode.OK,
+                mapOf("message" to "Long-running request completed")
+            )
+        }
+
+        // Existing Laboratory 4 endpoint.
         get("/") {
             call.respondText(
                 "Corporate Application REST API is running."
             )
         }
 
-        // Existing Laboratory 4 customer registration
+        // Existing Laboratory 4 customer registration.
         post("/customers") {
             try {
                 val request = call.receive<RegisterCustomerRequest>()
-
                 val customer = customerService.registerCustomer(
                     name = request.name,
                     email = request.email
                 )
-
                 call.respond(HttpStatusCode.Created, customer)
             } catch (e: IllegalArgumentException) {
                 call.respond(
@@ -143,7 +282,7 @@ fun Application.configureApi() {
             }
         }
 
-        // Existing Laboratory 4 order creation
+        // Existing Laboratory 4 order creation.
         post("/orders") {
             try {
                 val request = call.receive<PlaceOrderRequest>()
@@ -174,7 +313,7 @@ fun Application.configureApi() {
             }
         }
 
-        // Existing Laboratory 4 order retrieval
+        // Existing Laboratory 4 order retrieval.
         get("/orders/{id}") {
             try {
                 val orderId = UUID.fromString(
@@ -205,12 +344,12 @@ fun Application.configureApi() {
             }
         }
 
-        // LABORATORY 8: Protect all Laboratory 6 order endpoints
+        // Laboratory 8: JWT-protected order endpoints.
         authenticate("auth-jwt") {
 
             route("/api/v1/orders") {
 
-                // Create an order
+                // Create an order.
                 post {
                     val request = call.receive<CreateOrderRequest>()
 
@@ -247,8 +386,7 @@ fun Application.configureApi() {
                         order.toResponse()
                     )
                 }
-
-                // Retrieve an order by ID
+                // Retrieve an order by ID.
                 get("/{id}") {
                     val id = try {
                         UUID.fromString(call.parameters["id"])
@@ -277,9 +415,8 @@ fun Application.configureApi() {
                     }
                 }
 
-                // Retrieve all orders or filter by status
+                // Retrieve all orders or filter by status.
                 get {
-
                     val statusParameter =
                         call.request.queryParameters["status"]
 
@@ -310,7 +447,7 @@ fun Application.configureApi() {
                     )
                 }
 
-                // Update order status
+                // Update order status.
                 put("/{id}/status") {
 
                     val id = try {
@@ -342,14 +479,16 @@ fun Application.configureApi() {
                         return@put
                     }
 
-// LABORATORY 8: Role-Based Access Control
+                    // Laboratory 8: Role-Based Access Control.
                     val principal = call.principal<JWTPrincipal>()
                     val userRole = principal
                         ?.payload
                         ?.getClaim("role")
                         ?.asString()
-
-                    if (userRole == "CLERK" && requestedStatus == OrderStatus.CANCELLED) {
+                    if (
+                        userRole == "CLERK" &&
+                        requestedStatus == OrderStatus.CANCELLED
+                    ) {
                         call.respond(
                             HttpStatusCode.Forbidden,
                             ErrorResponse(
@@ -371,6 +510,7 @@ fun Application.configureApi() {
                         )
                         return@put
                     }
+
                     try {
                         val updatedOrder = when (requestedStatus) {
                             OrderStatus.CONFIRMED ->
@@ -393,10 +533,12 @@ fun Application.configureApi() {
                             }
                         }
 
-                        // LABORATORY 8: Record the successful status change
+                        // Laboratory 8: Record successful status change.
                         val authenticatedUserId = UUID.fromString(
                             principal?.payload?.getClaim("userId")?.asString()
-                                ?: throw IllegalStateException("Authenticated user ID is missing")
+                                ?: throw IllegalStateException(
+                                    "Authenticated user ID is missing"
+                                )
                         )
 
                         auditLogRepository.recordAction(

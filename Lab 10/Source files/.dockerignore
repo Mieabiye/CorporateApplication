@@ -1,0 +1,8 @@
+.git
+.idea
+.gigaide
+.gradle
+build
+*.log
+testcontainers-debug*.txt
+.env

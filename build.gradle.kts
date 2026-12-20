@@ -10,10 +10,16 @@ buildscript {
 plugins {
     kotlin("jvm") version "2.4.0"
     id("org.flywaydb.flyway") version "13.15.0"
+    id("com.gradleup.shadow") version "9.6.1"
+    application
 }
 
 group = "org.example"
 version = "1.0-SNAPSHOT"
+
+tasks.named<JavaExec>("run") {
+    mainClass.set("com.exmple.api.ApplicationKt")
+}
 
 repositories {
     mavenCentral()
@@ -31,6 +37,7 @@ dependencies {
 
     // Logging
     runtimeOnly("ch.qos.logback:logback-classic:1.5.18")
+    runtimeOnly("net.logstash.logback:logstash-logback-encoder:8.1")
 
     // Ktor REST API
     implementation("io.ktor:ktor-server-core:3.6.2")
@@ -38,6 +45,9 @@ dependencies {
     implementation("io.ktor:ktor-server-content-negotiation:3.6.2")
     implementation("io.ktor:ktor-serialization-jackson:3.6.2")
     implementation("io.ktor:ktor-server-status-pages:3.6.2")
+    implementation("io.ktor:ktor-server-call-id:3.6.2")
+    implementation("io.ktor:ktor-server-call-logging:3.6.2")
+    implementation("io.ktor:ktor-server-metrics-micrometer:3.6.2")
 
     // Laboratory 8: Authentication and JWT
     implementation("io.ktor:ktor-server-auth:3.6.2")
@@ -59,6 +69,10 @@ dependencies {
 
     // HikariCP
     implementation("com.zaxxer:HikariCP:6.2.1")
+
+    // Laboratory 10: Health Checks and Prometheus Metrics
+    implementation("io.micrometer:micrometer-core:1.15.5")
+    implementation("io.micrometer:micrometer-registry-prometheus:1.15.5")
 
     // Existing testing dependencies
     testImplementation(kotlin("test-junit5"))
@@ -88,6 +102,17 @@ kotlin {
     jvmToolchain(17)
 }
 
+// Configure executable Shadow JAR
+tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+
+    mergeServiceFiles()
+
+    manifest {
+        attributes["Main-Class"] = "com.exmple.api.ApplicationKt"
+    }
+}
+
 // Laboratory 4 REST API task
 tasks.register<JavaExec>("runApi") {
     group = "application"
@@ -105,7 +130,6 @@ tasks.register<JavaExec>("runApi") {
 tasks.register<JavaExec>("runHikariLoadTest") {
     group = "application"
     description = "Runs the HikariCP connection pool load test"
-
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("org.example.HikariLoadTest")
 

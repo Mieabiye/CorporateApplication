@@ -1,0 +1,86 @@
+Laboratory 10: Deploying Corporate Application with Docker, Logging, and Health Checks
+
+1. Introduction
+
+The objective of this laboratory work was to deploy the Corporate Application using Docker, configure structured application logging, implement health checks, and expose application metrics through Prometheus.
+
+2. Docker Deployment
+
+A multi-stage Dockerfile was created using Gradle with JDK 17 for building the application and Eclipse Temurin JRE 17 for running it.
+
+The Shadow plugin was configured to generate an executable Fat JAR.
+
+The Docker image was successfully built using:
+
+"docker build -t order-app ."
+
+Docker Compose was configured to run the application alongside PostgreSQL 14.8. A persistent Docker volume was configured to retain database data.
+
+The application and PostgreSQL containers started successfully, and the application connected to the database.
+
+3. Database Migrations
+
+Flyway was configured to manage database migrations.
+
+The application successfully validated and applied all nine migrations, reaching schema version 9. Subsequent application restarts confirmed that the migrations were already applied.
+
+4. Structured JSON Logging
+
+Logback was configured with the Logstash JSON encoder to produce structured JSON logs.
+
+The logs contain information such as:
+
+- Timestamp
+- Log level
+- Logger name
+- Message
+- Thread name
+
+The application successfully produced JSON-formatted logs in the Docker container.
+
+5. Request ID Logging
+
+Ktor CallId and CallLogging plugins were configured.
+
+The application generates or retrieves a request ID and includes it in the response through the "X-Request-ID" header.
+
+The request ID was also confirmed in the JSON application logs.
+
+6. Health Checks
+
+A "/health" endpoint was implemented.
+
+The endpoint executes a PostgreSQL "SELECT 1" query to verify database connectivity.
+
+Testing confirmed:
+
+- HTTP status: 200 OK
+- Response: "{"status":"UP"}"
+
+7. Prometheus Metrics
+
+Micrometer and the Prometheus registry were integrated into the application.
+
+A "/metrics" endpoint was implemented and successfully returned Prometheus-formatted metrics.
+
+The required HTTP request metric was confirmed:
+
+"http_server_requests_seconds_count"
+
+8. Graceful Shutdown
+
+A long-running test endpoint was implemented using PostgreSQL "pg_sleep(5)".
+
+Graceful shutdown configuration was added to the Ktor server, and an additional attempt was made to allow active requests to finish before termination.
+
+However, the long-running request test continued to encounter response cancellation during container shutdown. Therefore, successful graceful completion of an active request could not be verified.
+
+This limitation is documented rather than reported as a successful test.
+
+9. Conclusion
+
+The laboratory work successfully demonstrated Docker-based application deployment, PostgreSQL integration, Flyway migrations, structured JSON logging, request ID tracking, database health checks, and Prometheus metrics.
+
+The graceful shutdown implementation remains a limitation requiring further verification.
+
+Overall, the major deployment, logging, and monitoring requirements of Laboratory 10 were implemented and tested.
